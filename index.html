@@ -110,7 +110,7 @@
       color: #000000 !important;
     }
 
-    .dark .anki-card-content svg [stroke="#000"],
+    /*.dark .anki-card-content svg [stroke="#000"],
     .dark .anki-card-content svg [stroke="#000000"],
     .dark .anki-card-content svg [stroke="black"] {
       stroke: #f3f4f6 !important;
@@ -120,7 +120,7 @@
     .dark .anki-card-content svg [fill="#000000"],
     .dark .anki-card-content svg [fill="black"] {
       fill: #f3f4f6 !important;
-    }
+    }*/
 
     /* Code Block styling inside cards */
     .anki-card-content code {
@@ -338,29 +338,39 @@
       <div class="flex-1 overflow-y-auto p-3 sm:p-6 lg:p-8 flex flex-col items-center justify-center relative">
         
         <!-- Flashcard Single View Mode -->
-        <div id="flashcardView" class="w-full max-w-4xl xl:max-w-5xl flex flex-col items-center my-auto">
+        <div id="flashcardView" class="w-full max-w-full flex flex-col items-center my-auto px-4">
           
           <!-- Anki Card Box -->
-          <div id="cardBox" class="w-full bg-white dark:bg-anki-darkCard border border-anki-lightBorder dark:border-anki-darkBorder rounded-2xl shadow-2xl p-4 sm:p-8 lg:p-10 transition-all duration-300 min-h-[350px] flex flex-col justify-between cursor-pointer group hover:border-blue-500/50">
-            
-            <!-- Card Front Content -->
-            <div class="anki-card-content text-center mb-4" id="cardFrontContainer">
-              <!-- Front HTML -->
-            </div>
+          <div id="cardBox" class="relative w-[896px] max-w-full bg-white dark:bg-anki-darkCard border border-anki-lightBorder dark:border-anki-darkBorder rounded-2xl shadow-2xl p-4 sm:p-8 lg:p-10 transition-shadow duration-300 min-h-[350px] flex flex-col justify-between group hover:border-blue-500/50">
 
-            <!-- Answer Divider & Back Content -->
-            <div id="answerSection" class="hidden flex-1 flex flex-col justify-center">
-              <hr class="anki-divider" />
-              <div class="anki-card-content text-center" id="cardBackContainer">
-                <!-- Back HTML -->
-              </div>
-            </div>
+          <!-- Left Border Drag Handle -->
+          <div id="resizeHandleLeft" class="absolute left-0 top-0 bottom-0 w-3 cursor-ew-resize group/handle flex items-center justify-center hover:bg-blue-500/10 rounded-l-2xl transition-colors select-none z-10" title="Drag to resize card width">
+            <div class="w-1 h-8 rounded-full bg-gray-300 dark:bg-gray-700 opacity-0 group-hover/handle:opacity-100 transition-opacity"></div>
+          </div>
 
-            <!-- Card Tags Badge Container -->
-            <div class="mt-4 pt-2 flex items-center justify-between text-xs text-gray-500">
-              <span id="cardTagBadges" class="flex flex-wrap gap-1"></span>
+          <!-- Right Border Drag Handle -->
+          <div id="resizeHandleRight" class="absolute right-0 top-0 bottom-0 w-3 cursor-ew-resize group/handle flex items-center justify-center hover:bg-blue-500/10 rounded-r-2xl transition-colors select-none z-10" title="Drag to resize card width">
+            <div class="w-1 h-8 rounded-full bg-gray-300 dark:bg-gray-700 opacity-0 group-hover/handle:opacity-100 transition-opacity"></div>
+          </div>
+
+          <!-- Card Front Content -->
+          <div class="anki-card-content text-center mb-4" id="cardFrontContainer">
+            <!-- Front HTML -->
+          </div>
+
+          <!-- Answer Divider & Back Content -->
+          <div id="answerSection" class="hidden flex-1 flex flex-col justify-center">
+            <hr class="anki-divider" />
+            <div class="anki-card-content text-center" id="cardBackContainer">
+              <!-- Back HTML -->
             </div>
           </div>
+
+          <!-- Card Tags Badge Container -->
+          <div class="mt-4 pt-2 flex items-center justify-between text-xs text-gray-500">
+            <span id="cardTagBadges" class="flex flex-wrap gap-1"></span>
+          </div>
+        </div>
 
           <!-- Navigation Controls Bar -->
           <div class="mt-6 flex items-center justify-center space-x-3 sm:space-x-4">
@@ -407,10 +417,10 @@
             <table class="w-full text-left border-collapse">
               <thead>
                 <tr class="border-b border-gray-200 dark:border-gray-800 bg-gray-100 dark:bg-gray-900/50 text-xs text-gray-500 dark:text-gray-400 uppercase">
-                  <th class="py-3 px-4 w-12 text-center">#</th>
-                  <th class="py-3 px-4 w-1/4">Deck</th>
-                  <th class="py-3 px-4 w-1/3">Front</th>
-                  <th class="py-3 px-4 w-1/3">Back</th>
+                  <th class="py-1.5 px-2 w-12 text-center">#</th>
+                  <th class="py-1.5 px-2 w-1/4">Deck</th>
+                  <th class="py-1.5 px-2 w-1/3">Front</th>
+                  <th class="py-1.5 px-2 w-1/3">Back</th>
                 </tr>
               </thead>
               <tbody id="cardTableBody" class="divide-y divide-gray-200 dark:divide-gray-800 text-sm">
@@ -842,40 +852,6 @@
       return cards;
     }
 
-    // Unified File Processing Loader (.txt & .apkg)
-    async function loadDeckFile(file) {
-      if (!file) return;
-
-      try {
-        if (file.name.toLowerCase().endsWith('.apkg')) {
-          state.allCards = await parseApkgFile(file);
-          state.rawText = `[Loaded binary Anki Package: ${file.name}]`;
-        } else {
-          const text = await file.text();
-          state.rawText = text;
-          state.allCards = parseAnkiExport(text);
-        }
-
-        if (!state.allCards || state.allCards.length === 0) {
-          throw new Error('No cards were extracted from the file. Please verify the file format.');
-        }
-
-        document.getElementById('rawTextInput').value = state.rawText;
-        state.deckTree = buildDeckTree(state.allCards);
-        state.activeDeckPath = '';
-        state.activeTag = '';
-        state.currentIndex = 0;
-        state.isAnswerRevealed = state.autoRevealBack;
-
-        renderDeckTreeUI(state.deckTree);
-        renderTagsUI(state.allCards);
-        applyFilters();
-      } catch (err) {
-        alert('Failed to parse file: ' + err.message);
-        console.error(err);
-      }
-    }
-
     // Parser for Anki export TSV formats (.txt)
     function parseAnkiExport(text) {
       if (!text || !text.trim()) return [];
@@ -1023,9 +999,11 @@
       if (str.startsWith('"') && str.endsWith('"') && str.length >= 2) {
         str = str.substring(1, str.length - 1).replace(/""/g, '"');
       }
-      // Auto-escape underscores inside \text...{...} TeX commands to prevent MathJax errors
+      // Auto-escape underscores and hash symbols inside \text...{...} TeX commands
       str = str.replace(/(\\text(?:sf|tt|rm|bf|it|)\{)([^}]+)(\})/g, (match, open, content, close) => {
-        return open + content.replace(/\\_/g, '_').replace(/_/g, '\\_') + close;
+        return open + content
+          .replace(/\\_/g, '_').replace(/_/g, '\\_')
+          .replace(/\\#/g, '#').replace(/#/g, '\\#') + close;
       });
       return str;
     }
@@ -1283,6 +1261,16 @@
       const answerSection = document.getElementById('answerSection');
       const flipBtnText = document.getElementById('flipBtnText');
       const tagsContainer = document.getElementById('cardTagBadges');
+      const cardBox = document.getElementById('cardBox');
+
+      // Adjust cursor based on autoRevealBack setting
+      if (state.autoRevealBack) {
+        cardBox.classList.remove('cursor-pointer');
+        cardBox.classList.add('cursor-default');
+      } else {
+        cardBox.classList.remove('cursor-default');
+        cardBox.classList.add('cursor-pointer');
+      }
 
       if (!card) {
         frontContainer.innerHTML = '<div class="text-gray-400 py-12">No cards available. Please upload a .txt or .apkg file.</div>';
@@ -1336,10 +1324,10 @@
         tr.className = `hover:bg-gray-100 dark:hover:bg-gray-800/50 cursor-pointer transition-colors ${idx === state.currentIndex ? 'bg-blue-50 dark:bg-blue-900/20' : ''}`;
         
         tr.innerHTML = `
-          <td class="py-3 px-4 text-center font-mono text-gray-400">${idx + 1}</td>
-          <td class="py-3 px-4 font-medium text-blue-600 dark:text-blue-400 truncate max-w-[150px]">${c.deck}</td>
-          <td class="py-3 px-4 text-gray-900 dark:text-gray-200">${stripTags(c.front).substring(0, 80)}...</td>
-          <td class="py-3 px-4 text-gray-600 dark:text-gray-400">${stripTags(c.back).substring(0, 80)}...</td>
+          <td class="py-1.5 px-2 text-center font-mono text-gray-400">${idx + 1}</td>
+          <td class="py-1.5 px-2 font-medium text-blue-600 dark:text-blue-400 truncate max-w-[150px]">${c.deck}</td>
+          <td class="py-1.5 px-2 text-gray-900 dark:text-gray-200">${stripTags(c.front).substring(0, 80)}...</td>
+          <td class="py-1.5 px-2 text-gray-600 dark:text-gray-400">${stripTags(c.back).substring(0, 80)}...</td>
         `;
 
         tr.addEventListener('click', () => {
@@ -1371,6 +1359,16 @@
       if (!file) return;
 
       const fileName = file.name.toLowerCase();
+      const btnEditSource = document.getElementById('btnOpenInputModal');
+
+      // Disable "Edit Source" button for binary .apkg files, enable for .txt
+      if (fileName.endsWith('.apkg')) {
+        btnEditSource.disabled = true;
+        btnEditSource.classList.add('opacity-50', 'cursor-not-allowed', 'pointer-events-none');
+      } else {
+        btnEditSource.disabled = false;
+        btnEditSource.classList.remove('opacity-50', 'cursor-not-allowed', 'pointer-events-none');
+      }
 
       try {
         if (fileName.endsWith('.apkg')) {
@@ -1410,6 +1408,10 @@
     }
 
     function loadAndParseText(text) {
+      const btnEditSource = document.getElementById('btnOpenInputModal');
+      btnEditSource.disabled = false;
+      btnEditSource.classList.remove('opacity-50', 'cursor-not-allowed', 'pointer-events-none');
+
       state.rawText = text;
       state.allCards = parseAnkiExport(text);
       state.deckTree = buildDeckTree(state.allCards);
@@ -1665,6 +1667,66 @@
         sidebar.classList.add('-translate-x-full');
         sidebarOverlay.classList.add('hidden');
       });
+
+      // Border Handle Resizing Logic for Flashcard
+      const cardBox = document.getElementById('cardBox');
+      const handleLeft = document.getElementById('resizeHandleLeft');
+      const handleRight = document.getElementById('resizeHandleRight');
+
+      let isResizing = false;
+      let startX = 0;
+      let startWidth = 0;
+      let activeHandleSide = null;
+
+      function startCardResize(e, side) {
+        isResizing = true;
+        activeHandleSide = side;
+        startX = e.clientX || (e.touches && e.touches[0].clientX);
+        startWidth = cardBox.getBoundingClientRect().width;
+        document.body.style.cursor = 'ew-resize';
+        document.body.style.userSelect = 'none';
+
+        window.addEventListener('mousemove', performCardResize);
+        window.addEventListener('mouseup', stopCardResize);
+        window.addEventListener('touchmove', performCardResize);
+        window.addEventListener('touchend', stopCardResize);
+      }
+
+      function performCardResize(e) {
+        if (!isResizing) return;
+        const currentX = e.clientX || (e.touches && e.touches[0].clientX);
+        const deltaX = currentX - startX;
+
+        // Calculate new width symmetrically centered
+        let newWidth = activeHandleSide === 'right' 
+          ? startWidth + deltaX * 2 
+          : startWidth - deltaX * 2;
+
+        // Set min & max boundaries (min 320px, max width of screen padding)
+        const minWidth = 320;
+        const maxWidth = cardBox.parentElement.clientWidth - 16;
+        newWidth = Math.max(minWidth, Math.min(newWidth, maxWidth));
+
+        cardBox.style.width = `${newWidth}px`;
+      }
+
+      function stopCardResize() {
+        if (!isResizing) return;
+        isResizing = false;
+        document.body.style.cursor = '';
+        document.body.style.userSelect = '';
+        window.removeEventListener('mousemove', performCardResize);
+        window.removeEventListener('mouseup', stopCardResize);
+        window.removeEventListener('touchmove', performCardResize);
+        window.removeEventListener('touchend', stopCardResize);
+      }
+
+      if (handleLeft && handleRight) {
+        handleLeft.addEventListener('mousedown', (e) => { e.stopPropagation(); startCardResize(e, 'left'); });
+        handleRight.addEventListener('mousedown', (e) => { e.stopPropagation(); startCardResize(e, 'right'); });
+        handleLeft.addEventListener('touchstart', (e) => { e.stopPropagation(); startCardResize(e, 'left'); });
+        handleRight.addEventListener('touchstart', (e) => { e.stopPropagation(); startCardResize(e, 'right'); });
+      }
 
       // Keyboard Shortcuts
       document.addEventListener('keydown', (e) => {
