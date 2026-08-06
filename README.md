@@ -1,8 +1,12 @@
-# Anki Card Previewer & Deck Navigator
+# Anki Card Online Previewer & Deck Navigator
 
 A lightweight, single-file web application to inspect, preview, and test Anki flashcard decks **exported in `.txt` or `.apkg` format** directly in your web browser. 100% client-side with zero backend dependencies, only using HTML5, JavaScript, Tailwind CSS (via CDN) and MathJax v3 (the same one Anki uses).
 
-This is only intended for previewing cards quickly online, so many advanced Anki features are missing and won't be implemented.
+SVGs, iframes, codeblocks & MathJax blocks are supported. Images are currently NOT supported.
+
+This is only intended for previewing cards quickly on the web, so many advanced Anki features are missing and won't be implemented. Tags might also not work properly in some cases.
+
+![screenshot](screenshot.png)
 
 ## Key Features
 
