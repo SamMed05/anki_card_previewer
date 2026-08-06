@@ -1,0 +1,1265 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Anki Card Previewer & Deck Navigator</title>
+  
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            anki: {
+              blue: '#007aff',
+              darkBg: '#121214',
+              darkCard: '#1e1e24',
+              darkBorder: '#2e2e38',
+              lightBg: '#f4f5f8',
+              lightCard: '#ffffff',
+              lightBorder: '#e2e8f0',
+            }
+          }
+        }
+      }
+    }
+  </script>
+
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+  <!-- MathJax Setup for TeX rendering -->
+  <script>
+    window.MathJax = {
+      tex: {
+        inlineMath: [['\\(', '\\)'], ['$', '$']],
+        displayMath: [['\\[', '\\]'], ['$$', '$$']],
+        processEscapes: true
+      },
+      options: {
+        ignoreHtmlClass: 'tex2jax_ignore',
+        processHtmlClass: 'tex2jax_process'
+      }
+    };
+  </script>
+  <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-chtml-full.js"></script>
+
+  <style>
+    body {
+      font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    /* Anki Card Standard Typography and Centering */
+    .anki-card-content {
+      font-family: Arial, "Helvetica Neue", Helvetica, sans-serif;
+      font-size: 1.125rem;
+      line-height: 1.6;
+      text-align: center;
+      color: currentColor; /* important for Anki card themeing as well */
+      word-wrap: break-word;
+    }
+
+    .anki-card-content p, 
+    .anki-card-content div {
+      margin-bottom: 0.5rem;
+    }
+
+    /* URL link styling */
+    .anki-card-content a {
+      color: #007aff !important;
+      text-decoration: underline !important;
+      word-break: break-all;
+    }
+
+    .dark .anki-card-content a {
+      color: #00aaff !important;
+      text-decoration: underline !important;
+    }
+
+    /* SVG Adaptation for Light/Dark Mode */
+    .anki-card-content svg {
+      max-width: 100%;
+      height: auto;
+      margin: 1rem auto;
+      display: block;
+    }
+
+    /* Center iframes */
+    .anki-card-content iframe {
+      margin: 1rem auto;
+      display: block;
+      max-width: 100%;
+    }
+
+    .dark .anki-card-content {
+      color: #f3f4f6;
+    }
+
+    /* Pure black for light mode card text */
+    .light .anki-card-content {
+      color: #000000 !important;
+    }
+
+    .dark .anki-card-content svg [stroke="#000"],
+    .dark .anki-card-content svg [stroke="#000000"],
+    .dark .anki-card-content svg [stroke="black"] {
+      stroke: #f3f4f6 !important;
+    }
+
+    .dark .anki-card-content svg [fill="#000"],
+    .dark .anki-card-content svg [fill="#000000"],
+    .dark .anki-card-content svg [fill="black"] {
+      fill: #f3f4f6 !important;
+    }
+
+    /* Code Block styling inside cards */
+    .anki-card-content code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      padding: 0.15rem 0.4rem;
+      border-radius: 0.25rem;
+      font-size: 0.9em;
+    }
+
+    .dark .anki-card-content code {
+      background-color: #2d3748;
+      color: #63b3ed;
+    }
+
+    .light .anki-card-content code {
+      background-color: #edf2f7;
+      color: #2b6cb0;
+    }
+
+    .anki-card-content pre {
+      text-align: left;
+      padding: 1rem;
+      border-radius: 0.5rem;
+      overflow-x: auto;
+      margin: 1rem 0;
+    }
+
+    .dark .anki-card-content pre {
+      background-color: #1a202c;
+      color: #e2e8f0;
+      border: 1px solid #2d3748;
+    }
+
+    .light .anki-card-content pre {
+      background-color: #f7fafc;
+      color: #000000;
+      border: 1px solid #e2e8f0;
+    }
+
+    /* Divider line between front and back */
+    .anki-divider {
+      border: 0;
+      height: 2px;
+      background: linear-gradient(to right, transparent, #3b82f6, transparent);
+      margin: 1.5rem 0;
+    }
+
+    /* MathJax CHTML override for dark mode */
+    .dark mjx-container {
+      color: #f3f4f6 !important;
+    }
+    .light mjx-container {
+      color: #000000 !important;
+    }
+
+    /* Custom Scrollbars */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(156, 163, 175, 0.4);
+      border-radius: 3px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(156, 163, 175, 0.6);
+    }
+
+    /* Responsive fixes for widths below 550px */
+    @media (max-width: 550px) {
+      .header-container {
+        padding-left: 0.5rem;
+        padding-right: 0.5rem;
+      }
+      .brand-title {
+        display: none;
+      }
+      .action-bar {
+        gap: 0.25rem;
+      }
+      .action-btn {
+        padding-left: 0.4rem;
+        padding-right: 0.4rem;
+      }
+      .toolbar-container {
+        padding-left: 0.75rem;
+        padding-right: 0.75rem;
+      }
+    }
+  </style>
+</head>
+<body class="bg-anki-lightBg dark:bg-anki-darkBg text-gray-900 dark:text-gray-100 min-h-screen flex flex-col transition-colors duration-200">
+
+  <!-- Top Navigation Bar -->
+  <header class="bg-white dark:bg-anki-darkCard border-b border-anki-lightBorder dark:border-anki-darkBorder sticky top-0 z-30 transition-colors duration-200">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between header-container">
+      
+      <!-- Logo & App Name -->
+      <div class="flex items-center space-x-2 sm:space-x-3 shrink-0">
+        <button id="sidebarToggle" class="lg:hidden p-1.5 sm:p-2 rounded-lg text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 focus:outline-none" title="Toggle Sidebar">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path></svg>
+        </button>
+        <div class="w-9 h-9 rounded-xl bg-blue-600 flex items-center justify-center text-white font-bold shadow-lg shadow-blue-500/30 shrink-0">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"></path></svg>
+        </div>
+        <div class="brand-title">
+          <h1 class="text-base sm:text-lg font-bold tracking-tight leading-none text-gray-900 dark:text-white">Anki Previewer</h1>
+          <p class="text-xs text-gray-500 dark:text-gray-400">Card & Deck Inspector</p>
+        </div>
+      </div>
+
+      <!-- Action Buttons -->
+      <div class="flex items-center space-x-1.5 sm:space-x-3 action-bar overflow-x-auto">
+        <!-- File Upload Deck Button -->
+        <label id="btnUploadDeck" class="action-btn flex items-center space-x-1 px-2.5 sm:px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-medium text-xs sm:text-sm transition-all shadow-md shadow-emerald-600/20 cursor-pointer shrink-0" title="Upload Deck File (.txt)">
+          <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path></svg>
+          <span>Upload .txt</span>
+          <input type="file" id="deckFileInput" accept=".txt" class="hidden">
+        </label>
+
+        <!-- Input Text Modal Button -->
+        <button id="btnOpenInputModal" class="action-btn flex items-center space-x-1.5 px-2.5 sm:px-3 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-medium text-xs sm:text-sm transition-all shadow-md shadow-blue-600/20 shrink-0">
+          <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path></svg>
+          <span class="hidden sm:inline">Edit Source</span>
+        </button>
+
+        <!-- Auto Show Back Switch -->
+        <label class="action-btn flex items-center space-x-1.5 px-2 sm:px-2.5 py-1.5 rounded-lg bg-gray-100 dark:bg-gray-800 border border-gray-300 dark:border-gray-700 text-xs font-medium text-gray-700 dark:text-gray-300 cursor-pointer hover:bg-gray-200 dark:hover:bg-gray-700 transition-all select-none shrink-0" title="Automatically show answer when navigating cards">
+          <input type="checkbox" id="toggleAutoReveal" checked class="w-3.5 h-3.5 text-blue-600 rounded focus:ring-blue-500 border-gray-300 dark:border-gray-600">
+          <span class="hidden sm:inline">Auto Back</span>
+        </label>
+
+        <!-- View Mode Switcher -->
+        <div class="bg-gray-100 dark:bg-gray-800 p-0.5 sm:p-1 rounded-lg flex items-center space-x-0.5 sm:space-x-1 border border-gray-300 dark:border-gray-700 shrink-0">
+          <button id="viewModeCard" class="px-2 sm:px-2.5 py-1 rounded-md text-xs font-semibold bg-blue-600 text-white transition-all" title="Flashcard Review Mode">Card</button>
+          <button id="viewModeDual" class="px-2 sm:px-2.5 py-1 rounded-md text-xs font-semibold text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white transition-all" title="Side-by-Side Dual Mode">Split</button>
+          <button id="viewModeGrid" class="px-2 sm:px-2.5 py-1 rounded-md text-xs font-semibold text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white transition-all" title="All Cards Table Mode">Table</button>
+        </div>
+
+        <!-- Theme Switcher -->
+        <button id="themeToggleBtn" class="p-1.5 sm:p-2 rounded-lg bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-700 focus:outline-none transition-all shrink-0" title="Toggle Light / Dark Mode">
+          <svg id="themeIconSun" class="w-5 h-5 hidden" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"></path></svg>
+          <svg id="themeIconMoon" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"></path></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Container -->
+  <div class="flex-1 flex overflow-hidden">
+    
+    <!-- Left Sidebar: Deck Hierarchy & Filters -->
+    <aside id="sidebar" class="w-80 bg-white dark:bg-anki-darkCard border-r border-anki-lightBorder dark:border-anki-darkBorder flex flex-col z-20 absolute inset-y-0 left-0 transform -translate-x-full lg:relative lg:translate-x-0 transition-transform duration-300 ease-in-out">
+      
+      <!-- Search Input -->
+      <div class="p-4 border-b border-anki-lightBorder dark:border-anki-darkBorder">
+        <div class="relative">
+          <svg class="w-4 h-4 absolute left-3 top-3 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
+          <input type="text" id="searchInput" placeholder="Search cards (switches to table)..." class="w-full bg-gray-100 dark:bg-gray-900 border border-gray-300 dark:border-gray-700 rounded-lg pl-9 pr-8 py-2 text-sm text-gray-800 dark:text-gray-200 placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-500">
+          <button id="btnClearSearch" class="hidden absolute right-2.5 top-2.5 text-gray-400 hover:text-gray-700 dark:hover:text-white">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- Decks Header -->
+      <div class="px-4 py-3 flex items-center justify-between text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+        <span>Decks Hierarchy</span>
+        <span id="totalCardsBadge" class="bg-blue-100 dark:bg-blue-900/50 text-blue-700 dark:text-blue-300 px-2 py-0.5 rounded-full text-xs">0 cards</span>
+      </div>
+
+      <!-- Deck Tree Nav -->
+      <div class="flex-1 overflow-y-auto px-2 py-1 space-y-1" id="deckTreeContainer">
+        <!-- Dynamic Deck Nodes injected here -->
+      </div>
+
+      <!-- Tags Section -->
+      <div class="p-4 border-t border-anki-lightBorder dark:border-anki-darkBorder max-h-48 flex flex-col">
+        <span class="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-2">Tags</span>
+        <div id="tagsContainer" class="flex-1 overflow-y-auto flex flex-wrap gap-1.5 align-content-start">
+          <!-- Dynamic Tag Badges -->
+        </div>
+      </div>
+    </aside>
+
+    <!-- Overlay for mobile sidebar -->
+    <div id="sidebarOverlay" class="fixed inset-0 bg-black/50 z-10 hidden lg:hidden"></div>
+
+    <!-- Main Content Display -->
+    <main class="flex-1 flex flex-col overflow-hidden bg-anki-lightBg dark:bg-anki-darkBg transition-colors duration-200">
+      
+      <!-- Top Active Context Toolbar -->
+      <div class="px-4 sm:px-6 py-2.5 sm:py-3 bg-white/80 dark:bg-anki-darkCard/50 backdrop-blur-md border-b border-anki-lightBorder dark:border-anki-darkBorder flex items-center justify-between gap-2 toolbar-container">
+        <div class="flex items-center space-x-1.5 overflow-hidden min-w-0">
+          <span class="text-xs font-medium text-gray-500 dark:text-gray-400 shrink-0">Active Deck:</span>
+          <div id="activeDeckName" class="text-xs sm:text-sm text-blue-600 dark:text-blue-400 truncate flex items-center space-x-1">All Decks</div>
+        </div>
+
+        <div class="flex items-center space-x-2 sm:space-x-4 shrink-0">
+          <!-- Flip Prompt Hint relocated to Toolbar -->
+          <span id="topRevealHint" class="hidden xl:inline text-xs text-gray-400 dark:text-gray-500 font-medium">Click card or press <kbd class="px-1 py-0.5 bg-gray-100 dark:bg-gray-800 rounded border border-gray-300 dark:border-gray-700 text-gray-600 dark:text-gray-400">Space</kbd> to reveal</span>
+
+          <div class="flex items-center space-x-2 text-xs text-gray-500 dark:text-gray-400">
+            <span id="cardCounterText">Card 0 of 0</span>
+            <button id="btnRandomize" class="p-1.5 rounded hover:bg-gray-200 dark:hover:bg-gray-800 text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white" title="Shuffle Cards">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Card Display Viewport -->
+      <div class="flex-1 overflow-y-auto p-3 sm:p-6 lg:p-8 flex flex-col items-center justify-center relative">
+        
+        <!-- Flashcard Single View Mode -->
+        <div id="flashcardView" class="w-full max-w-4xl xl:max-w-5xl flex flex-col items-center my-auto">
+          
+          <!-- Anki Card Box -->
+          <div id="cardBox" class="w-full bg-white dark:bg-anki-darkCard border border-anki-lightBorder dark:border-anki-darkBorder rounded-2xl shadow-2xl p-4 sm:p-8 lg:p-10 transition-all duration-300 min-h-[350px] flex flex-col justify-between cursor-pointer group hover:border-blue-500/50">
+            
+            <!-- Card Front Content -->
+            <div class="anki-card-content text-center mb-4" id="cardFrontContainer">
+              <!-- Front HTML -->
+            </div>
+
+            <!-- Answer Divider & Back Content -->
+            <div id="answerSection" class="hidden flex-1 flex flex-col justify-center">
+              <hr class="anki-divider" />
+              <div class="anki-card-content text-center" id="cardBackContainer">
+                <!-- Back HTML -->
+              </div>
+            </div>
+
+            <!-- Card Tags Badge Container -->
+            <div class="mt-4 pt-2 flex items-center justify-between text-xs text-gray-500">
+              <span id="cardTagBadges" class="flex flex-wrap gap-1"></span>
+            </div>
+          </div>
+
+          <!-- Navigation Controls Bar -->
+          <div class="mt-6 flex items-center justify-center space-x-3 sm:space-x-4">
+            <button id="btnPrevCard" class="px-3.5 sm:px-4 py-2.5 rounded-xl bg-gray-200 dark:bg-gray-800 hover:bg-gray-300 dark:hover:bg-gray-700 text-gray-800 dark:text-gray-200 font-medium text-xs sm:text-sm flex items-center space-x-1.5 sm:space-x-2 transition-all shadow-md">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"></path></svg>
+              <span>Previous</span>
+            </button>
+
+            <button id="btnFlipCard" class="px-5 sm:px-6 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs sm:text-sm transition-all shadow-lg shadow-blue-600/30">
+              <span id="flipBtnText">Show Answer</span>
+            </button>
+
+            <button id="btnNextCard" class="px-3.5 sm:px-4 py-2.5 rounded-xl bg-gray-200 dark:bg-gray-800 hover:bg-gray-300 dark:hover:bg-gray-700 text-gray-800 dark:text-gray-200 font-medium text-xs sm:text-sm flex items-center space-x-1.5 sm:space-x-2 transition-all shadow-md">
+              <span>Next</span>
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path></svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- Dual Side-by-Side Mode -->
+        <div id="dualView" class="w-full max-w-6xl hidden grid grid-cols-1 md:grid-cols-2 gap-6 my-auto">
+          <!-- Front Column -->
+          <div class="bg-white dark:bg-anki-darkCard border border-anki-lightBorder dark:border-anki-darkBorder rounded-2xl p-6 shadow-xl flex flex-col">
+            <div class="text-xs font-bold text-blue-600 dark:text-blue-400 uppercase tracking-wider mb-4 border-b border-gray-200 dark:border-gray-800 pb-2 flex items-center justify-between">
+              <span>Front (Question)</span>
+              <span class="text-gray-400 font-normal text-[10px]">Anki Template</span>
+            </div>
+            <div class="anki-card-content flex-1 flex flex-col justify-center" id="dualFrontContainer"></div>
+          </div>
+
+          <!-- Back Column -->
+          <div class="bg-white dark:bg-anki-darkCard border border-anki-lightBorder dark:border-anki-darkBorder rounded-2xl p-6 shadow-xl flex flex-col">
+            <div class="text-xs font-bold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider mb-4 border-b border-gray-200 dark:border-gray-800 pb-2 flex items-center justify-between">
+              <span>Back (Answer)</span>
+              <span class="text-gray-400 font-normal text-[10px]">Anki Template</span>
+            </div>
+            <div class="anki-card-content flex-1 flex flex-col justify-center" id="dualBackContainer"></div>
+          </div>
+        </div>
+
+        <!-- Table / Grid All Cards View Mode -->
+        <div id="gridView" class="w-full max-w-6xl hidden flex-1 flex flex-col overflow-hidden bg-white dark:bg-anki-darkCard border border-anki-lightBorder dark:border-anki-darkBorder rounded-2xl shadow-xl">
+          <div class="overflow-x-auto overflow-y-auto flex-1">
+            <table class="w-full text-left border-collapse">
+              <thead>
+                <tr class="border-b border-gray-200 dark:border-gray-800 bg-gray-100 dark:bg-gray-900/50 text-xs text-gray-500 dark:text-gray-400 uppercase">
+                  <th class="py-3 px-4 w-12 text-center">#</th>
+                  <th class="py-3 px-4 w-1/4">Deck</th>
+                  <th class="py-3 px-4 w-1/3">Front</th>
+                  <th class="py-3 px-4 w-1/3">Back</th>
+                </tr>
+              </thead>
+              <tbody id="cardTableBody" class="divide-y divide-gray-200 dark:divide-gray-800 text-sm">
+                <!-- Rows injected dynamically -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+      </div>
+    </main>
+  </div>
+
+  <!-- Raw Text Input Modal -->
+  <div id="inputModal" class="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
+    <div class="bg-white dark:bg-anki-darkCard border border-anki-lightBorder dark:border-anki-darkBorder rounded-2xl w-full max-w-4xl max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+      
+      <!-- Modal Header -->
+      <div class="px-6 py-4 border-b border-anki-lightBorder dark:border-anki-darkBorder flex items-center justify-between">
+        <div>
+          <h2 class="text-lg font-bold text-gray-900 dark:text-white">Import / Edit Anki Export Text</h2>
+          <p class="text-xs text-gray-500">Supports tab-separated plain text files (.txt) with #deck, #tags, #html configurations.</p>
+        </div>
+        <button id="btnCloseInputModal" class="text-gray-400 hover:text-gray-700 dark:hover:text-white p-1 rounded-lg">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+        </button>
+      </div>
+
+      <!-- Textarea Editor -->
+      <div class="p-6 flex-1 flex flex-col overflow-hidden">
+        <label for="rawTextInput" class="block text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-2">Raw Tab-Separated Anki Data (.txt):</label>
+        <textarea id="rawTextInput" spellcheck="false" placeholder="Paste your exported text deck (.txt) here..." class="flex-1 w-full bg-gray-50 dark:bg-gray-900 border border-gray-300 dark:border-gray-700 rounded-xl p-4 font-mono text-xs text-gray-900 dark:text-gray-200 focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none min-h-[300px]"></textarea>
+      </div>
+
+      <!-- Modal Footer -->
+      <div class="px-6 py-4 bg-gray-100 dark:bg-gray-900/50 border-t border-anki-lightBorder dark:border-anki-darkBorder flex items-center justify-end space-x-3">
+        <button id="btnCancelModal" class="px-4 py-2 rounded-lg text-sm font-medium text-gray-500 hover:text-gray-900 dark:hover:text-white">Cancel</button>
+        <button id="btnApplyText" class="px-5 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm transition-all shadow-md shadow-blue-600/30">Parse & Update Cards</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Drag & Drop Visual Overlay -->
+  <div id="dropOverlay" class="fixed inset-0 bg-blue-600/20 backdrop-blur-sm border-4 border-dashed border-blue-500 z-50 flex items-center justify-center pointer-events-none hidden transition-all">
+    <div class="bg-white dark:bg-anki-darkCard px-6 py-4 rounded-2xl shadow-2xl flex items-center space-x-3 text-blue-600 dark:text-blue-400 font-semibold border border-blue-200 dark:border-blue-800">
+      <svg class="w-8 h-8 animate-bounce" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"></path></svg>
+      <span class="text-base">Drop .txt deck file to import</span>
+    </div>
+  </div>
+
+  <script>
+    // Sample Data cleared by default
+    const DEFAULT_SAMPLE_TEXT = ``;
+
+    // Global Application State
+    let state = {
+      rawText: DEFAULT_SAMPLE_TEXT,
+      allCards: [],
+      filteredCards: [],
+      deckTree: {},
+      tagsList: [],
+      activeDeckPath: '', // empty means 'All Decks'
+      activeTag: '',
+      searchQuery: '',
+      currentIndex: 0,
+      isAnswerRevealed: true,
+      autoRevealBack: true, // Auto show answer option enabled by default
+      viewMode: 'card', // 'card', 'dual', 'grid'
+      theme: 'light'
+    };
+
+    // Parser for Anki export TSV formats
+    function parseAnkiExport(text) {
+      if (!text || !text.trim()) return [];
+      const lines = text.split(/\r?\n/);
+      let separator = '\t';
+      let deckColIndex = -1; // 0-based
+      let tagsColIndex = -1; // 0-based
+
+      const contentLines = [];
+      for (let line of lines) {
+        if (line.startsWith('#')) {
+          const lower = line.toLowerCase();
+          if (lower.includes('#separator:tab')) separator = '\t';
+          else if (lower.includes('#separator:comma')) separator = ',';
+          else if (lower.includes('#separator:space')) separator = ' ';
+          else if (lower.includes('#deck column:')) {
+            const match = line.match(/#deck column:\s*(\d+)/i);
+            if (match) deckColIndex = parseInt(match[1], 10) - 1;
+          } else if (lower.includes('#tags column:')) {
+            const match = line.match(/#tags column:\s*(\d+)/i);
+            if (match) tagsColIndex = parseInt(match[1], 10) - 1;
+          }
+        } else {
+          contentLines.push(line);
+        }
+      }
+
+      const rawBody = contentLines.join('\n');
+      const rows = parseDSV(rawBody, separator);
+      const cards = [];
+
+      rows.forEach((row, rowIdx) => {
+        if (row.length === 0 || (row.length === 1 && !row[0].trim())) return;
+
+        let deck = 'Default';
+        let front = '';
+        let back = '';
+        let tags = [];
+
+        if (deckColIndex >= 0 && row.length > deckColIndex) {
+          deck = row[deckColIndex].trim() || 'Default';
+        }
+
+        if (tagsColIndex >= 0 && row.length > tagsColIndex) {
+          tags = row[tagsColIndex].trim().split(/\s+/).filter(Boolean);
+        }
+
+        // Collect non-deck non-tag text columns
+        const textCols = [];
+        for (let i = 0; i < row.length; i++) {
+          if (i !== deckColIndex && i !== tagsColIndex) {
+            textCols.push(row[i]);
+          }
+        }
+
+        if (textCols.length >= 2) {
+          front = textCols[0];
+          back = textCols[1];
+        } else if (textCols.length === 1) {
+          front = textCols[0];
+          back = '';
+        } else {
+          front = row[0] || '';
+          back = row[1] || '';
+        }
+
+        cards.push({
+          id: rowIdx + 1,
+          deck,
+          front: cleanCardContent(front),
+          back: cleanCardContent(back),
+          tags
+        });
+      });
+
+      return cards;
+    }
+
+    // Robust Delimiter Separated Value (DSV) Tokenizer supporting multiline quotes
+    function parseDSV(text, delimiter = '\t') {
+      const results = [];
+      let row = [];
+      let field = '';
+      let inQuotes = false;
+      let i = 0;
+
+      while (i < text.length) {
+        const char = text[i];
+        const nextChar = text[i + 1];
+
+        if (inQuotes) {
+          if (char === '"') {
+            if (nextChar === '"') {
+              field += '"';
+              i += 2;
+              continue;
+            } else {
+              inQuotes = false;
+              i++;
+              continue;
+            }
+          } else {
+            field += char;
+            i++;
+          }
+        } else {
+          if (char === '"') {
+            inQuotes = true;
+            i++;
+          } else if (char === delimiter) {
+            row.push(field);
+            field = '';
+            i++;
+          } else if (char === '\r') {
+            if (nextChar === '\n') i++;
+            row.push(field);
+            results.push(row);
+            row = [];
+            field = '';
+            i++;
+          } else if (char === '\n') {
+            row.push(field);
+            results.push(row);
+            row = [];
+            field = '';
+            i++;
+          } else {
+            field += char;
+            i++;
+          }
+        }
+      }
+
+      if (field || row.length > 0) {
+        row.push(field);
+        results.push(row);
+      }
+
+      return results;
+    }
+
+    function cleanCardContent(str) {
+      if (!str) return '';
+      str = str.trim();
+      if (str.startsWith('"') && str.endsWith('"') && str.length >= 2) {
+        str = str.substring(1, str.length - 1).replace(/""/g, '"');
+      }
+      // Auto-escape underscores inside \text...{...} TeX commands to prevent MathJax errors
+      str = str.replace(/(\\text(?:sf|tt|rm|bf|it|)\{)([^}]+)(\})/g, (match, open, content, close) => {
+        return open + content.replace(/\\_/g, '_').replace(/_/g, '\\_') + close;
+      });
+      return str;
+    }
+
+    // Build Hierarchical Deck Structure from deck names (using ::)
+    function buildDeckTree(cards) {
+      const root = { name: 'All Decks', fullPath: '', children: {}, count: cards.length };
+
+      cards.forEach(card => {
+        const parts = card.deck.split('::').map(s => s.trim()).filter(Boolean);
+        let current = root;
+        let path = '';
+
+        parts.forEach((part) => {
+          path = path ? `${path}::${part}` : part;
+          if (!current.children[part]) {
+            current.children[part] = {
+              name: part,
+              fullPath: path,
+              children: {},
+              count: 0
+            };
+          }
+          current.children[part].count++;
+          current = current.children[part];
+        });
+      });
+
+      return root;
+    }
+
+    function renderDeckTreeUI(rootNode) {
+      const container = document.getElementById('deckTreeContainer');
+      container.innerHTML = '';
+
+      // All Decks Node
+      const allDecksEl = document.createElement('div');
+      const isAllActive = state.activeDeckPath === '';
+      allDecksEl.className = `flex items-center justify-between px-3 py-2 rounded-lg cursor-pointer text-sm font-medium transition-all ${
+        isAllActive 
+          ? 'bg-blue-600/20 text-blue-600 dark:text-blue-400 font-semibold' 
+          : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800/60'
+      }`;
+      allDecksEl.innerHTML = `
+        <div class="flex items-center space-x-2">
+          <svg class="w-4 h-4 text-blue-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"></path></svg>
+          <span>All Decks</span>
+        </div>
+        <span class="text-xs bg-gray-200 dark:bg-gray-800 px-2 py-0.5 rounded-full text-gray-600 dark:text-gray-400">${rootNode.count}</span>
+      `;
+      allDecksEl.addEventListener('click', () => selectDeck(''));
+      container.appendChild(allDecksEl);
+
+      // Render Children
+      Object.keys(rootNode.children).forEach(key => {
+        container.appendChild(createDeckNodeElement(rootNode.children[key], 0));
+      });
+    }
+
+    function createDeckNodeElement(node, depth) {
+      const div = document.createElement('div');
+      div.className = 'flex flex-col';
+
+      const isActive = state.activeDeckPath === node.fullPath;
+      const indent = depth * 12;
+
+      const header = document.createElement('div');
+      header.className = `flex items-center justify-between px-3 py-1.5 rounded-lg cursor-pointer text-sm transition-all ${
+        isActive 
+          ? 'bg-blue-600/20 text-blue-600 dark:text-blue-400 font-semibold' 
+          : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800/60'
+      }`;
+      header.style.paddingLeft = `${indent + 12}px`;
+
+      header.innerHTML = `
+        <div class="flex items-center space-x-2 truncate">
+          <svg class="w-3.5 h-3.5 text-gray-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z"></path></svg>
+          <span class="truncate">${node.name}</span>
+        </div>
+        <span class="text-xs bg-gray-200 dark:bg-gray-800/80 px-2 py-0.5 rounded-full text-gray-600 dark:text-gray-400 shrink-0 ml-2">${node.count}</span>
+      `;
+
+      header.addEventListener('click', () => selectDeck(node.fullPath));
+      div.appendChild(header);
+
+      // Render Sub-decks
+      const childKeys = Object.keys(node.children);
+      if (childKeys.length > 0) {
+        const subContainer = document.createElement('div');
+        subContainer.className = 'flex flex-col space-y-0.5 mt-0.5';
+        childKeys.forEach(k => {
+          subContainer.appendChild(createDeckNodeElement(node.children[k], depth + 1));
+        });
+        div.appendChild(subContainer);
+      }
+
+      return div;
+    }
+
+    function renderTagsUI(cards) {
+      const container = document.getElementById('tagsContainer');
+      container.innerHTML = '';
+
+      const tagsMap = {};
+      cards.forEach(c => {
+        c.tags.forEach(t => {
+          tagsMap[t] = (tagsMap[t] || 0) + 1;
+        });
+      });
+
+      const tags = Object.keys(tagsMap).sort();
+      if (tags.length === 0) {
+        container.innerHTML = '<span class="text-xs text-gray-500 italic">No tags found</span>';
+        return;
+      }
+
+      tags.forEach(tag => {
+        const isSelected = state.activeTag === tag;
+        const badge = document.createElement('button');
+        badge.className = `text-xs px-2.5 py-1 rounded-full border transition-all ${
+          isSelected 
+            ? 'bg-blue-600 border-blue-500 text-white font-medium' 
+            : 'bg-gray-100 dark:bg-gray-800/60 border-gray-300 dark:border-gray-700 text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white hover:border-gray-400'
+        }`;
+        badge.textContent = `#${tag} (${tagsMap[tag]})`;
+        badge.addEventListener('click', () => toggleTagFilter(tag));
+        container.appendChild(badge);
+      });
+    }
+
+    function selectDeck(deckPath) {
+      state.activeDeckPath = deckPath;
+      state.currentIndex = 0;
+      state.isAnswerRevealed = state.autoRevealBack;
+      applyFilters();
+      renderDeckTreeUI(state.deckTree);
+    }
+
+    function toggleTagFilter(tag) {
+      state.activeTag = state.activeTag === tag ? '' : tag;
+      state.currentIndex = 0;
+      state.isAnswerRevealed = state.autoRevealBack;
+      applyFilters();
+      renderTagsUI(state.allCards);
+    }
+
+    function applyFilters() {
+      let result = state.allCards;
+
+      // Filter by deck hierarchy
+      if (state.activeDeckPath) {
+        result = result.filter(c => c.deck === state.activeDeckPath || c.deck.startsWith(state.activeDeckPath + '::'));
+      }
+
+      // Filter by tag
+      if (state.activeTag) {
+        result = result.filter(c => c.tags.includes(state.activeTag));
+      }
+
+      // Filter by search query
+      if (state.searchQuery) {
+        const q = state.searchQuery.toLowerCase();
+        result = result.filter(c => 
+          c.front.toLowerCase().includes(q) || 
+          c.back.toLowerCase().includes(q) || 
+          c.deck.toLowerCase().includes(q)
+        );
+      }
+
+      state.filteredCards = result;
+      if (state.currentIndex >= state.filteredCards.length) {
+        state.currentIndex = Math.max(0, state.filteredCards.length - 1);
+      }
+
+      updateActiveDeckTitle();
+      renderCurrentDisplay();
+    }
+
+    function updateActiveDeckTitle() {
+      const container = document.getElementById('activeDeckName');
+      container.innerHTML = '';
+
+      if (!state.activeDeckPath) {
+        container.textContent = 'All Decks';
+      } else {
+        const parts = state.activeDeckPath.split('::');
+        let accumulatedPath = '';
+
+        parts.forEach((part, index) => {
+          if (index > 0) {
+            const sep = document.createElement('span');
+            sep.className = 'text-gray-400 dark:text-gray-500 font-normal px-0.5 select-all';
+            sep.textContent = '::';
+            container.appendChild(sep);
+          }
+
+          accumulatedPath = accumulatedPath ? `${accumulatedPath}::${part}` : part;
+          const targetPath = accumulatedPath;
+
+          const span = document.createElement('span');
+          const isLast = index === parts.length - 1;
+
+          span.className = isLast
+            ? 'font-semibold text-blue-600 dark:text-blue-400 cursor-pointer hover:underline'
+            : 'text-gray-700 dark:text-gray-300 font-medium cursor-pointer hover:underline hover:text-blue-600 dark:hover:text-blue-400';
+
+          span.textContent = part;
+          span.addEventListener('click', (e) => {
+            e.stopPropagation();
+            selectDeck(targetPath);
+          });
+
+          container.appendChild(span);
+        });
+      }
+
+      const countBadge = document.getElementById('totalCardsBadge');
+      if (countBadge) countBadge.textContent = `${state.allCards.length} cards`;
+    }
+
+    function renderCurrentDisplay() {
+      const total = state.filteredCards.length;
+      document.getElementById('cardCounterText').textContent = total > 0 
+        ? `Card ${state.currentIndex + 1} of ${total}` 
+        : '0 cards';
+
+      if (state.viewMode === 'card') {
+        document.getElementById('flashcardView').classList.remove('hidden');
+        document.getElementById('dualView').classList.add('hidden');
+        document.getElementById('gridView').classList.add('hidden');
+        renderFlashcard();
+      } else if (state.viewMode === 'dual') {
+        document.getElementById('flashcardView').classList.add('hidden');
+        document.getElementById('dualView').classList.remove('hidden');
+        document.getElementById('gridView').classList.add('hidden');
+        renderDualView();
+      } else if (state.viewMode === 'grid') {
+        document.getElementById('flashcardView').classList.add('hidden');
+        document.getElementById('dualView').classList.add('hidden');
+        document.getElementById('gridView').classList.remove('hidden');
+        renderGridView();
+      }
+
+      triggerMathJaxTypeset();
+    }
+
+    function renderFlashcard() {
+      const card = state.filteredCards[state.currentIndex];
+      const frontContainer = document.getElementById('cardFrontContainer');
+      const backContainer = document.getElementById('cardBackContainer');
+      const answerSection = document.getElementById('answerSection');
+      const flipBtnText = document.getElementById('flipBtnText');
+      const tagsContainer = document.getElementById('cardTagBadges');
+
+      if (!card) {
+        frontContainer.innerHTML = '<div class="text-gray-400 py-12">No cards available. Please upload a .txt file.</div>';
+        answerSection.classList.add('hidden');
+        tagsContainer.innerHTML = '';
+        return;
+      }
+
+      frontContainer.innerHTML = card.front;
+      backContainer.innerHTML = card.back;
+
+      // Reveal / Hide Answer logic
+      if (state.isAnswerRevealed) {
+        answerSection.classList.remove('hidden');
+        flipBtnText.textContent = 'Hide Answer';
+      } else {
+        answerSection.classList.add('hidden');
+        flipBtnText.textContent = 'Show Answer';
+      }
+
+      // Render Tags
+      tagsContainer.innerHTML = card.tags.map(t => `<span class="bg-blue-100 dark:bg-blue-900/40 text-blue-800 dark:text-blue-300 px-2 py-0.5 rounded text-[10px]">#${t}</span>`).join(' ');
+    }
+
+    function renderDualView() {
+      const card = state.filteredCards[state.currentIndex];
+      const frontContainer = document.getElementById('dualFrontContainer');
+      const backContainer = document.getElementById('dualBackContainer');
+
+      if (!card) {
+        frontContainer.innerHTML = '<div class="text-gray-400">No card available</div>';
+        backContainer.innerHTML = '<div class="text-gray-400">No card available</div>';
+        return;
+      }
+
+      frontContainer.innerHTML = card.front;
+      backContainer.innerHTML = card.back;
+    }
+
+    function renderGridView() {
+      const tbody = document.getElementById('cardTableBody');
+      tbody.innerHTML = '';
+
+      if (state.filteredCards.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="4" class="py-8 text-center text-gray-500">No cards available</td></tr>';
+        return;
+      }
+
+      state.filteredCards.forEach((c, idx) => {
+        const tr = document.createElement('tr');
+        tr.className = `hover:bg-gray-100 dark:hover:bg-gray-800/50 cursor-pointer transition-colors ${idx === state.currentIndex ? 'bg-blue-50 dark:bg-blue-900/20' : ''}`;
+        
+        tr.innerHTML = `
+          <td class="py-3 px-4 text-center font-mono text-gray-400">${idx + 1}</td>
+          <td class="py-3 px-4 font-medium text-blue-600 dark:text-blue-400 truncate max-w-[150px]">${c.deck}</td>
+          <td class="py-3 px-4 text-gray-900 dark:text-gray-200">${stripTags(c.front).substring(0, 80)}...</td>
+          <td class="py-3 px-4 text-gray-600 dark:text-gray-400">${stripTags(c.back).substring(0, 80)}...</td>
+        `;
+
+        tr.addEventListener('click', () => {
+          state.currentIndex = idx;
+          state.viewMode = 'card';
+          state.isAnswerRevealed = true;
+          updateViewButtons();
+          renderCurrentDisplay();
+        });
+
+        tbody.appendChild(tr);
+      });
+    }
+
+    function stripTags(html) {
+      const div = document.createElement('div');
+      div.innerHTML = html;
+      return div.textContent || div.innerText || '';
+    }
+
+    function triggerMathJaxTypeset() {
+      if (window.MathJax && MathJax.typesetPromise) {
+        MathJax.typesetPromise().catch(err => console.debug('MathJax error:', err));
+      }
+    }
+
+    // App Initialization & Setup
+    function loadAndParseText(text) {
+      state.rawText = text;
+      state.allCards = parseAnkiExport(text);
+      state.deckTree = buildDeckTree(state.allCards);
+      state.activeDeckPath = '';
+      state.activeTag = '';
+      state.currentIndex = 0;
+      state.isAnswerRevealed = state.autoRevealBack;
+
+      renderDeckTreeUI(state.deckTree);
+      renderTagsUI(state.allCards);
+      applyFilters();
+    }
+
+    function updateViewButtons() {
+      const btnCard = document.getElementById('viewModeCard');
+      const btnDual = document.getElementById('viewModeDual');
+      const btnGrid = document.getElementById('viewModeGrid');
+
+      [btnCard, btnDual, btnGrid].forEach(b => {
+        b.className = 'px-2 sm:px-2.5 py-1 rounded-md text-xs font-semibold text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white transition-all';
+      });
+
+      if (state.viewMode === 'card') {
+        btnCard.className = 'px-2 sm:px-2.5 py-1 rounded-md text-xs font-semibold bg-blue-600 text-white transition-all';
+      } else if (state.viewMode === 'dual') {
+        btnDual.className = 'px-2 sm:px-2.5 py-1 rounded-md text-xs font-semibold bg-blue-600 text-white transition-all';
+      } else if (state.viewMode === 'grid') {
+        btnGrid.className = 'px-2 sm:px-2.5 py-1 rounded-md text-xs font-semibold bg-blue-600 text-white transition-all';
+      }
+    }
+
+    // Event Listeners Initialization
+    window.addEventListener('DOMContentLoaded', () => {
+      // Setup initial Theme based on browser preference (defaults to light if unmatched)
+      const sunIcon = document.getElementById('themeIconSun');
+      const moonIcon = document.getElementById('themeIconMoon');
+      const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+
+      if (prefersDark) {
+        document.documentElement.classList.add('dark');
+        document.documentElement.classList.remove('light');
+        state.theme = 'dark';
+        sunIcon.classList.remove('hidden');
+        moonIcon.classList.add('hidden');
+      } else {
+        document.documentElement.classList.remove('dark');
+        document.documentElement.classList.add('light');
+        state.theme = 'light';
+        sunIcon.classList.add('hidden');
+        moonIcon.classList.remove('hidden');
+      }
+
+      // Initialize deck data
+      document.getElementById('rawTextInput').value = DEFAULT_SAMPLE_TEXT;
+      loadAndParseText(DEFAULT_SAMPLE_TEXT);
+
+      // Auto Reveal Toggle Listener
+      const autoRevealCheckbox = document.getElementById('toggleAutoReveal');
+      autoRevealCheckbox.addEventListener('change', (e) => {
+        state.autoRevealBack = e.target.checked;
+        if (state.autoRevealBack) {
+          state.isAnswerRevealed = true;
+          renderCurrentDisplay();
+        }
+      });
+
+      // Deck File Upload Listener (.txt only)
+      const deckFileInput = document.getElementById('deckFileInput');
+      deckFileInput.addEventListener('change', (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+
+        const reader = new FileReader();
+        reader.onload = (evt) => {
+          const content = evt.target.result;
+          document.getElementById('rawTextInput').value = content;
+          loadAndParseText(content);
+          deckFileInput.value = ''; // Reset input
+        };
+        reader.readAsText(file);
+      });
+
+      // Drag and Drop .txt file support with visual overlay indicator
+      let dragCounter = 0;
+      const dropOverlay = document.getElementById('dropOverlay');
+
+      document.body.addEventListener('dragenter', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        dragCounter++;
+        if (dropOverlay) dropOverlay.classList.remove('hidden');
+      });
+
+      document.body.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+      });
+
+      document.body.addEventListener('dragleave', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        dragCounter--;
+        if (dragCounter <= 0) {
+          dragCounter = 0;
+          if (dropOverlay) dropOverlay.classList.add('hidden');
+        }
+      });
+
+      document.body.addEventListener('drop', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        dragCounter = 0;
+        if (dropOverlay) dropOverlay.classList.add('hidden');
+
+        const dt = e.dataTransfer;
+        const files = dt.files;
+        if (files && files.length > 0) {
+          const file = files[0];
+          if (file.name.toLowerCase().endsWith('.txt')) {
+            const reader = new FileReader();
+            reader.onload = (evt) => {
+              const content = evt.target.result;
+              document.getElementById('rawTextInput').value = content;
+              loadAndParseText(content);
+            };
+            reader.readAsText(file);
+          }
+        }
+      });
+
+      // Card Flip / Click listeners (Disabled if Auto Back is active)
+      document.getElementById('cardBox').addEventListener('click', (e) => {
+        if (window.getSelection().toString().length > 0) return;
+        if (state.autoRevealBack) return; // Prevent toggle when auto back is active
+        state.isAnswerRevealed = !state.isAnswerRevealed;
+        renderCurrentDisplay();
+      });
+
+      document.getElementById('btnFlipCard').addEventListener('click', (e) => {
+        e.stopPropagation();
+        state.isAnswerRevealed = !state.isAnswerRevealed;
+        renderCurrentDisplay();
+      });
+
+      // Navigation Buttons
+      document.getElementById('btnPrevCard').addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (state.filteredCards.length === 0) return;
+        state.currentIndex = (state.currentIndex - 1 + state.filteredCards.length) % state.filteredCards.length;
+        state.isAnswerRevealed = state.autoRevealBack;
+        renderCurrentDisplay();
+      });
+
+      document.getElementById('btnNextCard').addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (state.filteredCards.length === 0) return;
+        state.currentIndex = (state.currentIndex + 1) % state.filteredCards.length;
+        state.isAnswerRevealed = state.autoRevealBack;
+        renderCurrentDisplay();
+      });
+
+      document.getElementById('btnRandomize').addEventListener('click', () => {
+        if (state.filteredCards.length <= 1) return;
+        state.currentIndex = Math.floor(Math.random() * state.filteredCards.length);
+        state.isAnswerRevealed = state.autoRevealBack;
+        renderCurrentDisplay();
+      });
+
+      // View Mode Toggle Listeners
+      document.getElementById('viewModeCard').addEventListener('click', () => {
+        state.viewMode = 'card';
+        updateViewButtons();
+        renderCurrentDisplay();
+      });
+
+      document.getElementById('viewModeDual').addEventListener('click', () => {
+        state.viewMode = 'dual';
+        updateViewButtons();
+        renderCurrentDisplay();
+      });
+
+      document.getElementById('viewModeGrid').addEventListener('click', () => {
+        state.viewMode = 'grid';
+        updateViewButtons();
+        renderCurrentDisplay();
+      });
+
+      // Search listener - auto switches to grid view on typing
+      const searchInput = document.getElementById('searchInput');
+      const btnClearSearch = document.getElementById('btnClearSearch');
+
+      searchInput.addEventListener('input', (e) => {
+        state.searchQuery = e.target.value.trim();
+        if (state.searchQuery) {
+          btnClearSearch.classList.remove('hidden');
+          // Automatically switch to table mode during search
+          if (state.viewMode !== 'grid') {
+            state.viewMode = 'grid';
+            updateViewButtons();
+          }
+        } else {
+          btnClearSearch.classList.add('hidden');
+        }
+        applyFilters();
+      });
+
+      btnClearSearch.addEventListener('click', () => {
+        searchInput.value = '';
+        state.searchQuery = '';
+        btnClearSearch.classList.add('hidden');
+        applyFilters();
+      });
+
+      // Modal Listeners
+      const inputModal = document.getElementById('inputModal');
+      document.getElementById('btnOpenInputModal').addEventListener('click', () => {
+        inputModal.classList.remove('hidden');
+      });
+
+      document.getElementById('btnCloseInputModal').addEventListener('click', () => {
+        inputModal.classList.add('hidden');
+      });
+
+      document.getElementById('btnCancelModal').addEventListener('click', () => {
+        inputModal.classList.add('hidden');
+      });
+
+      document.getElementById('btnApplyText').addEventListener('click', () => {
+        const val = document.getElementById('rawTextInput').value;
+        loadAndParseText(val);
+        inputModal.classList.add('hidden');
+      });
+
+      // Theme Toggle Logic
+      const themeToggleBtn = document.getElementById('themeToggleBtn');
+
+      themeToggleBtn.addEventListener('click', () => {
+        const html = document.documentElement;
+        if (html.classList.contains('dark')) {
+          html.classList.remove('dark');
+          html.classList.add('light');
+          state.theme = 'light';
+          sunIcon.classList.add('hidden');
+          moonIcon.classList.remove('hidden');
+        } else {
+          html.classList.remove('light');
+          html.classList.add('dark');
+          state.theme = 'dark';
+          sunIcon.classList.remove('hidden');
+          moonIcon.classList.add('hidden');
+        }
+        triggerMathJaxTypeset();
+      });
+
+      // Sidebar Mobile Toggle
+      const sidebar = document.getElementById('sidebar');
+      const sidebarOverlay = document.getElementById('sidebarOverlay');
+      const sidebarToggle = document.getElementById('sidebarToggle');
+
+      sidebarToggle.addEventListener('click', () => {
+        sidebar.classList.remove('-translate-x-full');
+        sidebarOverlay.classList.remove('hidden');
+      });
+
+      sidebarOverlay.addEventListener('click', () => {
+        sidebar.classList.add('-translate-x-full');
+        sidebarOverlay.classList.add('hidden');
+      });
+
+      // Keyboard Shortcuts
+      document.addEventListener('keydown', (e) => {
+        if (['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
+
+        if (e.code === 'Space' || e.code === 'Enter') {
+          e.preventDefault();
+          state.isAnswerRevealed = !state.isAnswerRevealed;
+          renderCurrentDisplay();
+        } else if (e.code === 'ArrowRight' || e.code === 'KeyJ') {
+          e.preventDefault();
+          if (state.filteredCards.length > 0) {
+            state.currentIndex = (state.currentIndex + 1) % state.filteredCards.length;
+            state.isAnswerRevealed = state.autoRevealBack;
+            renderCurrentDisplay();
+          }
+        } else if (e.code === 'ArrowLeft' || e.code === 'KeyK') {
+          e.preventDefault();
+          if (state.filteredCards.length > 0) {
+            state.currentIndex = (state.currentIndex - 1 + state.filteredCards.length) % state.filteredCards.length;
+            state.isAnswerRevealed = state.autoRevealBack;
+            renderCurrentDisplay();
+          }
+        }
+      });
+    });
+  </script>
+</body>
+</html>
