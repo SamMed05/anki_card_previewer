@@ -33,6 +33,11 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 
+  <!-- JSZip, SQL.js, and fzstd for .apkg parsing -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.8.0/sql-wasm.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/fzstd@0.1.1/umd/index.js"></script>
+
   <!-- MathJax Setup for TeX rendering -->
   <script>
     window.MathJax = {
@@ -233,10 +238,10 @@
       <!-- Action Buttons -->
       <div class="flex items-center space-x-1.5 sm:space-x-3 action-bar overflow-x-auto">
         <!-- File Upload Deck Button -->
-        <label id="btnUploadDeck" class="action-btn flex items-center space-x-1 px-2.5 sm:px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-medium text-xs sm:text-sm transition-all shadow-md shadow-emerald-600/20 cursor-pointer shrink-0" title="Upload Deck File (.txt)">
+        <label id="btnUploadDeck" class="action-btn flex items-center space-x-1 px-2.5 sm:px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-medium text-xs sm:text-sm transition-all shadow-md shadow-emerald-600/20 cursor-pointer shrink-0" title="Upload Deck File (.txt, .apkg)">
           <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path></svg>
-          <span>Upload .txt</span>
-          <input type="file" id="deckFileInput" accept=".txt" class="hidden">
+          <span>Upload Deck (.apkg / .txt)</span>
+          <input type="file" id="deckFileInput" accept=".txt,.apkg" class="hidden">
         </label>
 
         <!-- Input Text Modal Button -->
@@ -318,7 +323,6 @@
         </div>
 
         <div class="flex items-center space-x-2 sm:space-x-4 shrink-0">
-          <!-- Flip Prompt Hint relocated to Toolbar -->
           <span id="topRevealHint" class="hidden xl:inline text-xs text-gray-400 dark:text-gray-500 font-medium">Click card or press <kbd class="px-1 py-0.5 bg-gray-100 dark:bg-gray-800 rounded border border-gray-300 dark:border-gray-700 text-gray-600 dark:text-gray-400">Space</kbd> to reveal</span>
 
           <div class="flex items-center space-x-2 text-xs text-gray-500 dark:text-gray-400">
@@ -453,7 +457,7 @@
   <div id="dropOverlay" class="fixed inset-0 bg-blue-600/20 backdrop-blur-sm border-4 border-dashed border-blue-500 z-50 flex items-center justify-center pointer-events-none hidden transition-all">
     <div class="bg-white dark:bg-anki-darkCard px-6 py-4 rounded-2xl shadow-2xl flex items-center space-x-3 text-blue-600 dark:text-blue-400 font-semibold border border-blue-200 dark:border-blue-800">
       <svg class="w-8 h-8 animate-bounce" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"></path></svg>
-      <span class="text-base">Drop .txt deck file to import</span>
+      <span class="text-base">Drop .apkg or .txt deck file to import</span>
     </div>
   </div>
 
@@ -478,7 +482,401 @@
       theme: 'light'
     };
 
-    // Parser for Anki export TSV formats
+    let sqlInstance = null; // SQL.js instance cache
+
+    // Helper to determine MIME type from filename for iframe & asset rendering
+    function getMimeType(filename) {
+      if (!filename) return '';
+      const ext = filename.split('.').pop().toLowerCase();
+      const types = {
+        'html': 'text/html',
+        'htm': 'text/html',
+        'svg': 'image/svg+xml',
+        'png': 'image/png',
+        'jpg': 'image/jpeg',
+        'jpeg': 'image/jpeg',
+        'gif': 'image/gif',
+        'webp': 'image/webp',
+        'mp3': 'audio/mpeg',
+        'ogg': 'audio/ogg',
+        'wav': 'audio/wav',
+        'mp4': 'video/mp4',
+        'webm': 'video/webm',
+        'pdf': 'application/pdf'
+      };
+      return types[ext] || '';
+    }
+
+    // Helper to normalize deck path strings (convert Anki \x1f ASCII control separator to ::)
+    function normalizeDeckName(name) {
+      if (!name) return 'Default';
+      return name.replace(/\x1f/g, '::').trim();
+    }
+
+    // Helper to detect Zstandard magic bytes (0x28 0xB5 0x2F 0xFD)
+    function isZstd(u8) {
+      return u8 && u8.length >= 4 && u8[0] === 0x28 && u8[1] === 0xb5 && u8[2] === 0x2f && u8[3] === 0xfd;
+    }
+
+    // Helper to verify if decompressed buffer is a valid SQLite 3 database ("SQLite format 3\0")
+    function isSqliteHeader(u8) {
+      if (!u8 || u8.length < 16) return false;
+      const magic = [0x53, 0x51, 0x4c, 0x69, 0x74, 0x65, 0x20, 0x66, 0x6f, 0x72, 0x6d, 0x61, 0x74, 0x20, 0x33, 0x00];
+      for (let i = 0; i < 16; i++) {
+        if (u8[i] !== magic[i]) return false;
+      }
+      return true;
+    }
+
+    // Helper to decompress Zstandard-compressed data if needed
+    async function decompressIfZstd(u8) {
+      if (!isZstd(u8)) return u8; // Not compressed, return as-is
+      try {
+        return await fzstd.decompress(u8);
+      } catch (e) {
+        console.warn('Failed to decompress Zstandard data:', e);
+        return u8; // Fallback: return original on decompression failure
+      }
+    }
+
+    // Lightweight pure-JS Protobuf Wire Reader
+    function readVarint(buf, offset) {
+      let res = 0n, shift = 0n, b;
+      do {
+        if (offset >= buf.length) break;
+        b = BigInt(buf[offset++]);
+        res |= (b & 0x7fn) << shift;
+        shift += 7n;
+      } while (b & 0x80n);
+      return [res, offset];
+    }
+
+    function parseProtobuf(buf, start = 0, end = buf.length) {
+      const fields = {};
+      let offset = start;
+      
+      while (offset < end && offset < buf.length) {
+        const [tag, nextOffset] = readVarint(buf, offset);
+        if (nextOffset === offset) break;
+        offset = nextOffset;
+
+        const fieldNo = Number(tag >> 3n);
+        const wireType = Number(tag & 7n);
+        if (fieldNo === 0) break;
+
+        let val;
+        if (wireType === 0) {
+          [val, offset] = readVarint(buf, offset);
+        } else if (wireType === 1) {
+          offset += 8;
+          val = 0n;
+        } else if (wireType === 2) {
+          let len;
+          [len, offset] = readVarint(buf, offset);
+          const lenNum = Number(len);
+          if (offset + lenNum > buf.length) break;
+          val = buf.subarray(offset, offset + lenNum);
+          offset += lenNum;
+        } else if (wireType === 5) {
+          offset += 4;
+          val = 0;
+        } else {
+          break;
+        }
+
+        if (!fields[fieldNo]) fields[fieldNo] = [];
+        fields[fieldNo].push({ wireType, val });
+      }
+      return fields;
+    }
+
+    // Parser for modern Anki Protobuf collection (.anki21b)
+    function parseAnki21bProtobuf(u8, mediaMap = {}) {
+      const textDecoder = new TextDecoder('utf-8');
+      const top = parseProtobuf(u8);
+
+      const decksField = top[5] || top[1] || top[7];
+      const notesField = top[11] || top[3] || top[2] || top[4];
+      const cardsField = top[15] || top[4] || top[5] || top[6];
+
+      const deckMap = {};
+      if (decksField) {
+        decksField.forEach(item => {
+          if (item.wireType === 2) {
+            const dFields = parseProtobuf(item.val);
+            const id = dFields[1] && dFields[1][0] ? dFields[1][0].val.toString() : null;
+            const name = dFields[2] && dFields[2][0] ? textDecoder.decode(dFields[2][0].val) : null;
+            if (id && name) deckMap[id] = name;
+          }
+        });
+      }
+
+      const notesMap = {};
+      if (notesField) {
+        notesField.forEach(item => {
+          if (item.wireType === 2) {
+            const nFields = parseProtobuf(item.val);
+            const id = nFields[1] && nFields[1][0] ? nFields[1][0].val.toString() : null;
+
+            const tags = [];
+            if (nFields[6]) {
+              nFields[6].forEach(t => {
+                if (t.wireType === 2) tags.push(textDecoder.decode(t.val));
+              });
+            }
+
+            const fields = [];
+            if (nFields[7]) {
+              nFields[7].forEach(f => {
+                if (f.wireType === 2) fields.push(textDecoder.decode(f.val));
+              });
+            }
+
+            if (id) notesMap[id] = { tags, fields };
+          }
+        });
+      }
+
+      const cards = [];
+      let cardIdx = 1;
+
+      if (cardsField && cardsField.length > 0) {
+        cardsField.forEach((item) => {
+          if (item.wireType === 2) {
+            const cFields = parseProtobuf(item.val);
+            const noteId = cFields[2] && cFields[2][0] ? cFields[2][0].val.toString() : null;
+            const deckId = cFields[3] && cFields[3][0] ? cFields[3][0].val.toString() : null;
+
+            const note = notesMap[noteId];
+            if (note) {
+              const deckName = deckMap[deckId] || 'Default';
+              let front = note.fields[0] || '';
+              let back = note.fields.slice(1).join('<br>') || '';
+
+              for (const [filename, objectUrl] of Object.entries(mediaMap)) {
+                if (front.includes(filename)) front = front.split(filename).join(objectUrl);
+                if (back.includes(filename)) back = back.split(filename).join(objectUrl);
+              }
+
+              cards.push({
+                id: cardIdx++,
+                deck: deckName,
+                front: cleanCardContent(front),
+                back: cleanCardContent(back),
+                tags: note.tags
+              });
+            }
+          }
+        });
+      }
+
+      if (cards.length === 0 && Object.keys(notesMap).length > 0) {
+        const defaultDeck = Object.values(deckMap)[0] || 'Default';
+        Object.values(notesMap).forEach(note => {
+          let front = note.fields[0] || '';
+          let back = note.fields.slice(1).join('<br>') || '';
+
+          for (const [filename, objectUrl] of Object.entries(mediaMap)) {
+            if (front.includes(filename)) front = front.split(filename).join(objectUrl);
+            if (back.includes(filename)) back = back.split(filename).join(objectUrl);
+          }
+
+          cards.push({
+            id: cardIdx++,
+            deck: defaultDeck,
+            front: cleanCardContent(front),
+            back: cleanCardContent(back),
+            tags: note.tags
+          });
+        });
+      }
+
+      return cards;
+    }
+
+    // Binary .apkg File Parser supporting SQLite & Protobuf
+    async function parseApkgFile(file) {
+      const zip = await JSZip.loadAsync(file);
+
+      // Extract Media asset mapping to browser Object URLs
+      const mediaMap = {};
+      const mediaFile = zip.file("media");
+      if (mediaFile) {
+        try {
+          let mediaBuf = await mediaFile.async("uint8array");
+          mediaBuf = await decompressIfZstd(mediaBuf);
+          
+          let mediaJsonText = new TextDecoder("utf-8").decode(mediaBuf).trim().replace(/\0/g, ''); 
+          const firstBrace = mediaJsonText.indexOf('{');
+          const lastBrace = mediaJsonText.lastIndexOf('}');
+          if (firstBrace !== -1 && lastBrace !== -1 && lastBrace >= firstBrace) {
+            mediaJsonText = mediaJsonText.substring(firstBrace, lastBrace + 1);
+          } else {
+            mediaJsonText = "{}";
+          }
+
+          const filenameMap = JSON.parse(mediaJsonText);
+          for (const [key, filename] of Object.entries(filenameMap)) {
+            const item = zip.file(key);
+            if (item) {
+              let itemBuf = await item.async("uint8array");
+              itemBuf = await decompressIfZstd(itemBuf);
+              const mimeType = getMimeType(filename);
+              const blob = new Blob([itemBuf], mimeType ? { type: mimeType } : undefined);
+              mediaMap[filename] = URL.createObjectURL(blob);
+            }
+          }
+        } catch (e) {
+          console.warn("Error reading media assets:", e);
+        }
+      }
+
+      if (!sqlInstance) {
+        sqlInstance = await initSqlJs({
+          locateFile: file => `https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.8.0/${file}`
+        });
+      }
+
+      let dbBuffer = null;
+      const candidates = ["collection.anki21b", "collection.anki21", "collection.anki2"];
+
+      for (const filename of candidates) {
+        const zipFile = zip.file(filename);
+        if (zipFile) {
+          try {
+            let buf = await zipFile.async("uint8array");
+            buf = await decompressIfZstd(buf);
+            
+            if (isSqliteHeader(buf)) {
+              dbBuffer = buf;
+              break;
+            } else if (filename === "collection.anki21b") {
+              const pbCards = parseAnki21bProtobuf(buf, mediaMap);
+              if (pbCards && pbCards.length > 0) {
+                console.log(`Parsed ${pbCards.length} cards via Protobuf.`);
+                return pbCards;
+              }
+            }
+          } catch (e) {
+            console.warn(`Error checking ${filename}:`, e);
+          }
+        }
+      }
+
+      if (!dbBuffer) {
+        throw new Error("Could not find a valid database in this .apkg file.");
+      }
+
+      const db = new sqlInstance.Database(dbBuffer);
+      const deckMap = {};
+
+      // 1. Try modern Anki 'decks' table (Anki 2.1.50+ / Schema 18+)
+      try {
+        const decksTableRes = db.exec("SELECT id, name FROM decks");
+        if (decksTableRes.length > 0 && decksTableRes[0].values.length > 0) {
+          decksTableRes[0].values.forEach(row => {
+            deckMap[row[0]] = row[1];
+          });
+        }
+      } catch (e) {
+        // Table 'decks' might not exist in older schemas
+      }
+
+      // 2. Fallback to legacy 'col.decks' JSON column (Anki V1/V2)
+      if (Object.keys(deckMap).length === 0) {
+        try {
+          const colRes = db.exec("SELECT decks FROM col");
+          if (colRes.length > 0 && colRes[0].values[0][0]) {
+            const decksObj = JSON.parse(colRes[0].values[0][0]);
+            for (const id in decksObj) {
+              deckMap[id] = decksObj[id].name;
+            }
+          }
+        } catch (e) {
+          console.warn("Error reading deck names from col:", e);
+        }
+      }
+
+      const cards = [];
+      try {
+        const queryRes = db.exec(`
+          SELECT cards.id, cards.did, notes.flds, notes.tags 
+          FROM cards 
+          JOIN notes ON cards.nid = notes.id
+        `);
+
+        if (queryRes.length > 0) {
+          const rows = queryRes[0].values;
+          rows.forEach((row, idx) => {
+            const deckId = row[1];
+            const fldsStr = row[2] || '';
+            const tagsStr = row[3] || '';
+
+            const deckName = deckMap[deckId] || 'Default';
+            const fields = fldsStr.split('\x1f');
+            let front = fields[0] || '';
+            let back = fields.slice(1).join('<br>') || '';
+
+            for (const [filename, objectUrl] of Object.entries(mediaMap)) {
+              if (front.includes(filename)) front = front.split(filename).join(objectUrl);
+              if (back.includes(filename)) back = back.split(filename).join(objectUrl);
+            }
+
+            const tags = tagsStr.trim().split(/\s+/).filter(Boolean);
+
+            cards.push({
+              id: idx + 1,
+              deck: deckName,
+              front: cleanCardContent(front),
+              back: cleanCardContent(back),
+              tags
+            });
+          });
+          console.log(`Successfully loaded ${cards.length} cards from SQLite database.`);
+        }
+      } catch (e) {
+        console.error("Error reading cards/notes table:", e);
+      }
+
+      db.close();
+      return cards;
+    }
+
+    // Unified File Processing Loader (.txt & .apkg)
+    async function loadDeckFile(file) {
+      if (!file) return;
+
+      try {
+        if (file.name.toLowerCase().endsWith('.apkg')) {
+          state.allCards = await parseApkgFile(file);
+          state.rawText = `[Loaded binary Anki Package: ${file.name}]`;
+        } else {
+          const text = await file.text();
+          state.rawText = text;
+          state.allCards = parseAnkiExport(text);
+        }
+
+        if (!state.allCards || state.allCards.length === 0) {
+          throw new Error('No cards were extracted from the file. Please verify the file format.');
+        }
+
+        document.getElementById('rawTextInput').value = state.rawText;
+        state.deckTree = buildDeckTree(state.allCards);
+        state.activeDeckPath = '';
+        state.activeTag = '';
+        state.currentIndex = 0;
+        state.isAnswerRevealed = state.autoRevealBack;
+
+        renderDeckTreeUI(state.deckTree);
+        renderTagsUI(state.allCards);
+        applyFilters();
+      } catch (err) {
+        alert('Failed to parse file: ' + err.message);
+        console.error(err);
+      }
+    }
+
+    // Parser for Anki export TSV formats (.txt)
     function parseAnkiExport(text) {
       if (!text || !text.trim()) return [];
       const lines = text.split(/\r?\n/);
@@ -556,7 +954,7 @@
       return cards;
     }
 
-    // Robust Delimiter Separated Value (DSV) Tokenizer supporting multiline quotes
+    // Delimiter Separated Value (DSV) Tokenizer supporting multiline quotes
     function parseDSV(text, delimiter = '\t') {
       const results = [];
       let row = [];
@@ -637,7 +1035,8 @@
       const root = { name: 'All Decks', fullPath: '', children: {}, count: cards.length };
 
       cards.forEach(card => {
-        const parts = card.deck.split('::').map(s => s.trim()).filter(Boolean);
+        const normalizedDeck = normalizeDeckName(card.deck);
+        const parts = normalizedDeck.split('::').map(s => s.trim()).filter(Boolean);
         let current = root;
         let path = '';
 
@@ -779,7 +1178,10 @@
 
       // Filter by deck hierarchy
       if (state.activeDeckPath) {
-        result = result.filter(c => c.deck === state.activeDeckPath || c.deck.startsWith(state.activeDeckPath + '::'));
+        result = result.filter(c => {
+          const normDeck = normalizeDeckName(c.deck);
+          return normDeck === state.activeDeckPath || normDeck.startsWith(state.activeDeckPath + '::');
+        });
       }
 
       // Filter by tag
@@ -883,7 +1285,7 @@
       const tagsContainer = document.getElementById('cardTagBadges');
 
       if (!card) {
-        frontContainer.innerHTML = '<div class="text-gray-400 py-12">No cards available. Please upload a .txt file.</div>';
+        frontContainer.innerHTML = '<div class="text-gray-400 py-12">No cards available. Please upload a .txt or .apkg file.</div>';
         answerSection.classList.add('hidden');
         tagsContainer.innerHTML = '';
         return;
@@ -964,7 +1366,49 @@
       }
     }
 
-    // App Initialization & Setup
+    // Unified File Processing Loader (.txt & .apkg)
+    async function loadDeckFile(file) {
+      if (!file) return;
+
+      const fileName = file.name.toLowerCase();
+
+      try {
+        if (fileName.endsWith('.apkg')) {
+          console.log('Loading .apkg file:', file.name);
+          state.allCards = await parseApkgFile(file);
+          console.log('Loaded cards:', state.allCards.length, 'cards');
+          console.log('First card sample:', state.allCards[0]);
+          state.rawText = `[Loaded binary Anki Package: ${file.name}]`;
+        } else {
+          const text = await file.text();
+          state.rawText = text;
+          state.allCards = parseAnkiExport(text);
+        }
+
+        if (!state.allCards || state.allCards.length === 0) {
+          throw new Error('No cards were extracted from the file. Please verify the file format.');
+        }
+
+        document.getElementById('rawTextInput').value = state.rawText;
+        state.deckTree = buildDeckTree(state.allCards);
+        state.activeDeckPath = '';
+        state.activeTag = '';
+        state.currentIndex = 0;
+        state.isAnswerRevealed = state.autoRevealBack;
+
+        console.log('Building deck tree...');
+        renderDeckTreeUI(state.deckTree);
+        console.log('Rendering tags...');
+        renderTagsUI(state.allCards);
+        console.log('Applying filters...');
+        applyFilters();
+        console.log('Final filtered cards:', state.filteredCards.length);
+      } catch (err) {
+        alert('Failed to parse file: ' + err.message);
+        console.error(err);
+      }
+    }
+
     function loadAndParseText(text) {
       state.rawText = text;
       state.allCards = parseAnkiExport(text);
@@ -1032,23 +1476,16 @@
         }
       });
 
-      // Deck File Upload Listener (.txt only)
+      // Deck File Upload Listener
       const deckFileInput = document.getElementById('deckFileInput');
       deckFileInput.addEventListener('change', (e) => {
         const file = e.target.files[0];
-        if (!file) return;
-
-        const reader = new FileReader();
-        reader.onload = (evt) => {
-          const content = evt.target.result;
-          document.getElementById('rawTextInput').value = content;
-          loadAndParseText(content);
+        if (file) {
+          loadDeckFile(file);
           deckFileInput.value = ''; // Reset input
-        };
-        reader.readAsText(file);
+        }
       });
 
-      // Drag and Drop .txt file support with visual overlay indicator
       let dragCounter = 0;
       const dropOverlay = document.getElementById('dropOverlay');
 
@@ -1080,18 +1517,12 @@
         dragCounter = 0;
         if (dropOverlay) dropOverlay.classList.add('hidden');
 
-        const dt = e.dataTransfer;
-        const files = dt.files;
+        const files = e.dataTransfer.files;
         if (files && files.length > 0) {
           const file = files[0];
-          if (file.name.toLowerCase().endsWith('.txt')) {
-            const reader = new FileReader();
-            reader.onload = (evt) => {
-              const content = evt.target.result;
-              document.getElementById('rawTextInput').value = content;
-              loadAndParseText(content);
-            };
-            reader.readAsText(file);
+          const name = file.name.toLowerCase();
+          if (name.endsWith('.txt') || name.endsWith('.apkg')) {
+            loadDeckFile(file);
           }
         }
       });
