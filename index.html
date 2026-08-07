@@ -1011,10 +1011,11 @@
         str = str.substring(1, str.length - 1).replace(/""/g, '"');
       }
       // Auto-escape underscores and hash symbols inside \text...{...} TeX commands
-      str = str.replace(/(\\text(?:sf|tt|rm|bf|it|)\{)([^}]+)(\})/g, (match, open, content, close) => {
-        return open + content
+      str = str.replace(/(\\text(?:sf|tt|rm|bf|it|)?\{)([^}]+)(\})/g, (match, open, content, close) => {
+        const cleaned = content
           .replace(/\\_/g, '_').replace(/_/g, '\\_')
-          .replace(/\\#/g, '#').replace(/#/g, '\\#') + close;
+          .replace(/\\#/g, '#').replace(/#/g, '\\#');
+        return open + cleaned + close;
       });
       return str;
     }
@@ -1763,7 +1764,28 @@
           }
         }
       });
+
+      // Check for deck parameter in URL on load
+      const urlParams = new URLSearchParams(window.location.search);
+      const deckUrl = urlParams.get('deck');
+      if (deckUrl) {
+        autoLoadDeckFromUrl(deckUrl);
+      }
     });
+
+    async function autoLoadDeckFromUrl(url) {
+      console.log(`Fetching deck from: ${url}`);
+      try {
+        const response = await fetch(url);
+        if (!response.ok) throw new Error(`HTTP ${response.status}: Failed to download file.`);
+        const blob = await response.blob();
+        const filename = url.split('/').pop().split('?')[0] || 'deck.apkg';
+        const file = new File([blob], filename, { type: 'application/apkg' });
+        await loadDeckFile(file);
+      } catch (err) {
+        console.error('Error auto-loading deck:', err);
+      }
+    }
   </script>
 </body>
 </html>
