@@ -33,10 +33,11 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 
-  <!-- JSZip, SQL.js, and fzstd for .apkg parsing -->
+  <!-- JSZip, SQL.js, fzstd, and js-yaml for .apkg and YAML parsing -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.8.0/sql-wasm.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/fzstd@0.1.1/umd/index.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/js-yaml/4.1.0/js-yaml.min.js"></script>
 
   <!-- MathJax Setup for TeX rendering -->
   <script>
@@ -261,17 +262,24 @@
 
       <!-- Action Buttons -->
       <div class="flex items-center space-x-1.5 sm:space-x-3 action-bar overflow-x-auto">
+        <!-- Blog Decks Switcher Button -->
+        <button id="btnBlogDecks" class="action-btn flex items-center space-x-1 px-2 py-2 rounded-lg bg-gray-100 dark:bg-gray-800 border border-gray-300 dark:border-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-700 font-medium text-xs transition-all shrink-0" title="Load a deck from sammed05's blog" aria-haspopup="true" aria-expanded="false">
+          <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"></path></svg>
+          <span class="hidden md:inline">Decks</span>
+          <svg class="w-3 h-3 shrink-0 opacity-80" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
+        </button>
+
         <!-- File Upload Deck Button -->
         <label id="btnUploadDeck" class="action-btn flex items-center space-x-1 px-2.5 sm:px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-medium text-xs sm:text-sm transition-all shadow-md shadow-emerald-600/20 cursor-pointer shrink-0" title="Upload Deck File (.txt, .apkg)">
           <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path></svg>
-          <span class="hidden sm:inline">Upload Deck (.apkg / .txt)</span>
+          <span class="hidden md:inline">Upload Deck (.apkg / .txt)</span>
           <input type="file" id="deckFileInput" accept=".txt,.apkg" class="hidden">
         </label>
 
         <!-- Input Text Modal Button -->
-        <button id="btnOpenInputModal" class="action-btn flex items-center space-x-1.5 px-2.5 sm:px-3 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-medium text-xs sm:text-sm transition-all shadow-md shadow-blue-600/20 shrink-0">
+        <button id="btnOpenInputModal" class="action-btn flex items-center space-x-1.5 px-2.5 sm:px-3 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-medium text-xs sm:text-sm transition-all shadow-md shadow-blue-600/20 shrink-0" title="Edit Source">
           <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path></svg>
-          <span class="hidden sm:inline">Edit Source</span>
+          <span class="hidden md:inline">Edit Source</span>
         </button>
 
         <!-- Auto Show Back Switch -->
@@ -301,6 +309,17 @@
       </div>
     </div>
   </header>
+
+  <!-- Blog Decks Dropdown Menu -->
+  <div id="blogDecksMenu" class="hidden fixed z-50 w-72 max-h-96 overflow-y-auto rounded-xl bg-white dark:bg-anki-darkCard border border-anki-lightBorder dark:border-anki-darkBorder shadow-xl py-1.5">
+    <div class="px-3 py-2 border-b border-anki-lightBorder dark:border-anki-darkBorder flex items-center justify-between">
+      <span class="text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">Blog Anki Decks</span>
+      <button id="btnRefreshBlogDecks" class="text-xs text-blue-600 dark:text-blue-400 hover:underline" title="Reload deck list">Refresh</button>
+    </div>
+    <div id="blogDecksList" class="py-1">
+      <div class="px-3 py-4 text-xs text-gray-500 dark:text-gray-400 text-center">Loading decks...</div>
+    </div>
+  </div>
 
   <!-- Main Container -->
   <div class="flex-1 flex overflow-hidden min-h-0">
@@ -1404,13 +1423,29 @@
       const fileName = file.name.toLowerCase();
       const btnEditSource = document.getElementById('btnOpenInputModal');
 
-      // Disable "Edit Source" button for binary .apkg files, enable for .txt
+      // Convert "Edit Source" button to "Reset" for binary .apkg files, restore for .txt
       if (fileName.endsWith('.apkg')) {
-        btnEditSource.disabled = true;
-        btnEditSource.classList.add('opacity-50', 'cursor-not-allowed', 'pointer-events-none');
+        btnEditSource.disabled = false;
+        btnEditSource.classList.remove('opacity-50', 'cursor-not-allowed', 'pointer-events-none');
+        btnEditSource.dataset.mode = 'reset';
+        btnEditSource.title = 'Reset to default view';
+        btnEditSource.innerHTML = `
+          <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
+          </svg>
+          <span class="hidden md:inline">Reset</span>
+        `;
       } else {
         btnEditSource.disabled = false;
         btnEditSource.classList.remove('opacity-50', 'cursor-not-allowed', 'pointer-events-none');
+        delete btnEditSource.dataset.mode;
+        btnEditSource.title = 'Edit Source';
+        btnEditSource.innerHTML = `
+          <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path>
+          </svg>
+          <span class="hidden md:inline">Edit Source</span>
+        `;
       }
 
       try {
@@ -1681,7 +1716,13 @@
 
       // Modal Listeners
       const inputModal = document.getElementById('inputModal');
-      document.getElementById('btnOpenInputModal').addEventListener('click', () => {
+      document.getElementById('btnOpenInputModal').addEventListener('click', (e) => {
+        if (e.currentTarget.dataset.mode === 'reset') {
+          const url = new URL(window.location.href);
+          url.searchParams.delete('deck');
+          window.location.href = url.toString();
+          return;
+        }
         inputModal.classList.remove('hidden');
       });
 
@@ -1892,6 +1933,163 @@
         if (loader) loader.classList.add('hidden');
       }
     }
+
+    // Blog Decks Switcher (fetches _data/anki_decks.yml from sammed05/sm_blog)
+    (function initBlogDecksSwitcher() {
+      const BLOG_BASE_URL = 'https://sammed05.github.io/sm_blog';
+      const YML_URLS = [
+        'https://raw.githubusercontent.com/sammed05/sm_blog/main/_data/anki_decks.yml',
+        'https://raw.githubusercontent.com/sammed05/sm_blog/master/_data/anki_decks.yml'
+      ];
+
+      const btn = document.getElementById('btnBlogDecks');
+      const menu = document.getElementById('blogDecksMenu');
+      const list = document.getElementById('blogDecksList');
+      const refreshBtn = document.getElementById('btnRefreshBlogDecks');
+      if (!btn || !menu || !list) return;
+
+      let cachedDecks = null;
+      let isLoading = false;
+
+      function positionMenu() {
+        const rect = btn.getBoundingClientRect();
+        const menuWidth = 288; // w-72
+        const left = Math.min(rect.left, window.innerWidth - menuWidth - 12);
+        menu.style.top = `${rect.bottom + 8}px`;
+        menu.style.left = `${Math.max(12, left)}px`;
+      }
+
+      function closeMenu() {
+        menu.classList.add('hidden');
+        btn.setAttribute('aria-expanded', 'false');
+      }
+
+      function buildDeckUrl(downloadPath) {
+        if (!downloadPath) return '';
+        if (/^https?:\/\//i.test(downloadPath)) return downloadPath;
+        const normalized = downloadPath.startsWith('/') ? downloadPath : `/${downloadPath}`;
+        return `${BLOG_BASE_URL}${normalized}`;
+      }
+
+      function switchToDeck(fullDeckUrl) {
+        closeMenu();
+        const nextUrl = new URL(window.location.href);
+        nextUrl.searchParams.set('deck', fullDeckUrl);
+        window.history.pushState({ deck: fullDeckUrl }, '', nextUrl.toString());
+        autoLoadDeckFromUrl(fullDeckUrl);
+      }
+
+      function renderDecks(decks) {
+        const currentDeck = new URLSearchParams(window.location.search).get('deck');
+        const validDecks = (Array.isArray(decks) ? decks : []).filter(d => d && d.title && d.download);
+
+        if (validDecks.length === 0) {
+          list.innerHTML = '<div class="px-3 py-4 text-xs text-gray-500 dark:text-gray-400 text-center">No decks found.</div>';
+          return;
+        }
+
+        list.innerHTML = '';
+        validDecks.forEach(deck => {
+          const fullUrl = buildDeckUrl(deck.download);
+          const isActive = currentDeck === fullUrl;
+
+          const item = document.createElement('button');
+          item.type = 'button';
+          item.className = `w-full text-left px-3 py-2 text-xs flex items-center justify-between gap-2 transition-colors ${isActive
+              ? 'bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 font-semibold'
+              : 'text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800'
+            }`;
+
+          const titleSpan = document.createElement('span');
+          titleSpan.className = 'truncate';
+          titleSpan.textContent = deck.title;
+          titleSpan.title = deck.description || deck.title;
+          item.appendChild(titleSpan);
+
+          if (isActive) {
+            const checkIcon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+            checkIcon.setAttribute('class', 'w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0');
+            checkIcon.setAttribute('fill', 'none');
+            checkIcon.setAttribute('stroke', 'currentColor');
+            checkIcon.setAttribute('viewBox', '0 0 24 24');
+            checkIcon.innerHTML = '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path>';
+            item.appendChild(checkIcon);
+          }
+
+          item.addEventListener('click', () => switchToDeck(fullUrl));
+          list.appendChild(item);
+        });
+      }
+
+      async function fetchDecks(force = false) {
+        if (isLoading) return;
+        if (cachedDecks && !force) {
+          renderDecks(cachedDecks);
+          return;
+        }
+
+        isLoading = true;
+        list.innerHTML = '<div class="px-3 py-4 text-xs text-gray-500 dark:text-gray-400 text-center">Loading decks from GitHub...</div>';
+
+        try {
+          let yamlText = null;
+          let lastErr = null;
+          for (const url of YML_URLS) {
+            try {
+              const res = await fetch(url, { cache: force ? 'no-cache' : 'default' });
+              if (res.ok) {
+                yamlText = await res.text();
+                break;
+              }
+              lastErr = new Error(`HTTP ${res.status}`);
+            } catch (e) {
+              lastErr = e;
+            }
+          }
+
+          if (!yamlText) throw lastErr || new Error('Failed to fetch anki_decks.yml');
+          if (typeof jsyaml === 'undefined') throw new Error('YAML parser not loaded');
+
+          cachedDecks = jsyaml.load(yamlText);
+          renderDecks(cachedDecks);
+        } catch (err) {
+          console.error('Failed to load blog decks:', err);
+          list.innerHTML = `<div class="px-3 py-3 text-xs text-red-600 dark:text-red-400 text-center">Failed to load decks (${err.message}).</div>`;
+        } finally {
+          isLoading = false;
+        }
+      }
+
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const isHidden = menu.classList.contains('hidden');
+        if (isHidden) {
+          positionMenu();
+          menu.classList.remove('hidden');
+          btn.setAttribute('aria-expanded', 'true');
+          fetchDecks(false);
+        } else {
+          closeMenu();
+        }
+      });
+
+      if (refreshBtn) {
+        refreshBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          fetchDecks(true);
+        });
+      }
+
+      document.addEventListener('click', (e) => {
+        if (!menu.classList.contains('hidden') && !menu.contains(e.target) && !btn.contains(e.target)) {
+          closeMenu();
+        }
+      });
+
+      window.addEventListener('resize', () => {
+        if (!menu.classList.contains('hidden')) positionMenu();
+      });
+    })();
   </script>
 </body>
 </html>
